@@ -9,6 +9,8 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad3 = n => String(n).padStart(3, '0');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const VERSION = 'v0.2';
+const snd = window.SND || { unlock() {}, bgm() {}, sfx() {}, jingle() {}, stop() {}, set() {}, settings: { bgm: 6, sfx: 7, mute: false } };
 
 // ================= 画像 =================
 const IMG = {};
@@ -41,16 +43,16 @@ const held = { up: 0, down: 0, left: 0, right: 0, a: 0, b: 0, y: 0 };
 const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right',
   z: 'a', Enter: 'a', ' ': 'a', x: 'b', Escape: 'b', Backspace: 'b', c: 'y', m: 'y', Shift: 'y' };
 const rep = {};
-function down(k) { if (!held[k]) { held[k] = 1; press(k); rep[k] = performance.now() + 340; } }
+function down(k) { snd.unlock(); if (!held[k]) { held[k] = 1; press(k); rep[k] = performance.now() + 340; } }
 function up(k) { held[k] = 0; delete rep[k]; }
-addEventListener('keydown', e => { if (ovOpen) return; const k = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase && e.key.toLowerCase()]; if (k) { e.preventDefault(); if (!e.repeat) down(k); } });
+addEventListener('keydown', e => { if (ovOpen || window.__tqModal) return; const k = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase && e.key.toLowerCase()]; if (k) { e.preventDefault(); if (!e.repeat) down(k); } });
 addEventListener('keyup', e => { const k = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase && e.key.toLowerCase()]; if (k) up(k); });
 document.querySelectorAll('#pad button').forEach(b => {
   const k = b.dataset.k;
   b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); down(k); });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, () => up(k)));
 });
-cv.addEventListener('pointerdown', () => { if (!ui.length && scene === 'title') press('a'); });
+cv.addEventListener('pointerdown', () => { snd.unlock(); if (!ui.length && scene === 'title') press('a'); });
 const padPrev = {};
 function pollPad() {
   const gps = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -124,7 +126,7 @@ let panels = []; // 窓の後ろに出す補助の窓（所持金など）
 function push(w) { ui.push(w); return w; }
 function pop(w) { const i = ui.indexOf(w); if (i >= 0) ui.splice(i, 1); }
 function press(k) {
-  if (ovOpen) return;
+  if (ovOpen || window.__tqModal) return;
   if (ui.length) { ui[ui.length - 1].key(k); return; }
   if (scene === 'map' && !busy) mapKey(k);
   else if (scene === 'title' && !busy) titleKey(k);
@@ -172,12 +174,14 @@ function choose(items, o = {}) {
         if (top > 0) txt('▲', x0 + w0 - 40, y0 + (o.title ? 60 : 8), 18); if (top + visRows < rows) txt('▼', x0 + w0 - 40, y0 + h0 - 30, 18);
         o.extra && o.extra(i); },
       key(k) {
+        const i0 = i;
         if (k === 'up') i = (i - cols + items.length) % items.length;
         else if (k === 'down') i = (i + cols) % items.length;
         else if (k === 'left' && cols > 1) i = (i - 1 + items.length) % items.length;
         else if (k === 'right' && cols > 1) i = (i + 1) % items.length;
-        else if (k === 'a') { if (items[i].dis && !o.allowDis) return; if (!o.keep) pop(w); res(i); }
-        else if (k === 'b' && o.cancel !== false) { pop(w); res(-1); }
+        else if (k === 'a') { if (items[i].dis && !o.allowDis) { snd.sfx('cancel'); return; } snd.sfx('ok'); if (!o.keep) pop(w); res(i); }
+        else if (k === 'b' && o.cancel !== false) { snd.sfx('cancel'); pop(w); res(-1); }
+        if (i !== i0) snd.sfx('cursor');
         o.onMove && o.onMove(i);
       } };
     w.close = () => pop(w);
@@ -255,12 +259,14 @@ function loadMap(id, x, y, dir) {
   npcs = (M.npcs || []).map(d => ({ d, x: d.x, y: d.y, dir: d.dir || 'down', ox: d.x, oy: d.y, t: 1, fx: d.x, fy: d.y, next: performance.now() + rnd(800, 2500), hidden: d.hideIf && G.flags[d.hideIf] }));
   if (M.town) G.visited[id] = { x, y };
   banner = { t: performance.now(), s: M.name };
+  snd.bgm(mapMusic());
 }
+const mapMusic = () => (M && M.music) || (M && M.town ? 'town' : 'field');
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 function mapKey(k) {
   if (k === 'a') act(); else if (k === 'y') run(mainMenu);
 }
-function run(fn) { busy++; Promise.resolve().then(fn).catch(e => console.error(e)).finally(() => busy--); }
+function run(fn) { busy++; Promise.resolve().then(fn).catch(e => { console.error(e); window.showError && window.showError(e); }).finally(() => busy--); }
 const api = {
   say, choose, yesno, give: (n, k) => give(n, k), flag: f => G.flags[f], setFlag: f => { G.flags[f] = 1; },
   hero: () => hero(), healAll, church: () => church(), tavern: () => tavern(), inn: p => inn(p), shop: (n, l) => shop(n, l),
@@ -317,7 +323,7 @@ function arrive() {
     if (steps > 3 && Math.random() < 1 / rate) { steps = 0; run(randomBattle); }
   }
 }
-async function warp(to, x, y, dir) { await fadeOut(); loadMap(to, x, y, dir); await fadeIn(); }
+async function warp(to, x, y, dir) { snd.sfx('door'); await fadeOut(); loadMap(to, x, y, dir); await fadeIn(); }
 
 // ---- 地面の絵（その場で描いて取っておく）----
 const TILEC = {};
@@ -410,13 +416,14 @@ async function pickMember(title, filter) {
 async function mainMenu() {
   panels = [() => partyBar(H - 170), goldPanel];
   try { for (;;) {
-    const i = await choose(['つよさ', 'じゅもん', 'どうぐ', 'そうび', 'さくせん'], { x: 20, y: 20, w: 220 });
+    const i = await choose(['つよさ', 'じゅもん', 'どうぐ', 'そうび', 'さくせん', 'せってい'], { x: 20, y: 20, w: 220 });
     if (i < 0) break;
     if (i === 0) await statusMenu();
     if (i === 1) await spellMenu();
     if (i === 2) await itemMenu();
     if (i === 3) await equipMenu();
     if (G._close) { G._close = false; break; }
+    if (i === 5) { await soundSettings(); continue; }
     if (i === 4) await say(['いまは みんな「ガンガンいこうぜ」で たたかう。', '（さくせんの えらびかたは このあと 足していく予定です）']);
   } } finally { panels = []; }
 }
@@ -458,7 +465,7 @@ async function useSpellField(c, s, f) {
   await say([`${c.name}は ${s.n}を となえた！`, ...msgs]);
 }
 function applySupport(c, name, f, targets) {
-  const out = [];
+  const out = []; if (['heal', 'rev', 'cure'].includes(f.t)) snd.sfx('heal');
   for (const t of targets) { const s = stats(t);
     if (f.t === 'heal') { if (t.hp <= 0) continue; const v = rnd(f.v[0], f.v[1]); const before = t.hp; t.hp = Math.min(s.maxhp, t.hp + v); out.push(`${t.name}の キズが ${t.hp - before}ポイント かいふくした！`); }
     else if (f.t === 'rev') { if (t.hp > 0) { out.push(`${t.name}は いきている。`); continue; } if (Math.random() < (f.v === 1 ? 1 : f.v + 0.3)) { t.hp = f.v === 1 ? s.maxhp : Math.max(1, Math.floor(s.maxhp * (f.v === 0.3 ? 0 : 0.5))) ; out.push(`${t.name}は いきかえった！`); } else out.push(`しかし ${t.name}は いきかえらなかった……`); }
@@ -477,9 +484,30 @@ async function itemMenu() {
     if (it.use === 'warp') { const towns = Object.keys(G.visited); const k = towns.length > 1 ? await choose(towns.map(t => TQ.MAPS[t].name), { x: 300, y: 120, title: 'どこへ？' }) : 0; if (k < 0) continue; take(n); await say(`${n}を 空に なげた！`); await warp(towns[k], 1, 11, 'right'); G._close = true; return; }
     const c = await pickMember('だれに つかう？', x => x.hp > 0); if (!c) continue;
     take(n);
-    if (it.use === 'heal') { const s = stats(c), b = c.hp; c.hp = Math.min(s.maxhp, c.hp + rnd(it.v[0], it.v[1])); await say(`${c.name}は ${n}を つかった！\nキズが ${c.hp - b}ポイント かいふくした！`); }
+    if (it.use === 'heal') { snd.sfx('heal'); const s = stats(c), b = c.hp; c.hp = Math.min(s.maxhp, c.hp + rnd(it.v[0], it.v[1])); await say(`${c.name}は ${n}を つかった！\nキズが ${c.hp - b}ポイント かいふくした！`); }
     else { c.st = {}; await say(`${c.name}は ${n}を つかった！\nどくが きえた！`); }
   }
+}
+// 音の設定：上下で えらぶ、左右で 大きさ、A で切りかえ・もどる
+function soundSettings() {
+  return new Promise(res => {
+    const S = snd.settings; let i = 0;
+    const rows = () => [['BGMの 音量', S.bgm], ['効果音の 音量', S.sfx], ['音', S.mute ? 'なし' : 'あり'], ['もどる', '']];
+    const x0 = 200, y0 = 120, w0 = 560, h0 = 300;
+    const w = { draw() { win(x0, y0, w0, h0); txt('せってい', x0 + w0 / 2, y0 + 20, 26, '#ffd27a', 'center');
+        rows().forEach(([a, v], k) => { const yy = y0 + 70 + k * 52; if (k === i) txt('▶', x0 + 24, yy + 4, 24); txt(a, x0 + 58, yy, 28);
+          if (typeof v === 'number') { for (let b = 0; b < 10; b++) { cx.fillStyle = b < v ? '#ffd27a' : '#444'; cx.fillRect(x0 + 300 + b * 22, yy + 6, 16, 22); } }
+          else if (v) txt(v, x0 + w0 - 40, yy, 28, '#fff', 'right'); });
+        txt('左右で 音量を かえる', x0 + w0 / 2, y0 + h0 - 40, 20, '#aaa', 'center'); },
+      key(k) {
+        if (k === 'up') { i = (i + 3) % 4; snd.sfx('cursor'); }
+        else if (k === 'down') { i = (i + 1) % 4; snd.sfx('cursor'); }
+        else if ((k === 'left' || k === 'right') && i < 2) { const key = i === 0 ? 'bgm' : 'sfx'; snd.set(key, clamp(S[key] + (k === 'right' ? 1 : -1), 0, 10)); snd.sfx('cursor'); }
+        else if ((k === 'a' || k === 'left' || k === 'right') && i === 2) { snd.set('mute', !S.mute); snd.sfx('ok'); }
+        else if ((k === 'a' && i === 3) || k === 'b') { snd.sfx('cancel'); pop(w); res(); }
+      } };
+    push(w);
+  });
 }
 const SLOT = { w: 'ぶき', a: 'よろい', s: 'たて', h: 'かぶと' };
 async function equipMenu() {
@@ -532,8 +560,8 @@ async function inn(per) {
     await say(`旅人の 宿屋へ ようこそ。ひとばん ${cost}ゴールドですが おとまりに なりますか？`);
     if (!(await yesno())) { await say('またの おこしを おまちしています。'); return; }
     if (G.gold < cost) { await say('おかねが たりないようですね……'); return; }
-    G.gold -= cost; await say('では ごゆっくり おやすみください。'); await fadeOut(); healAll(); await sleep(500); await fadeIn();
-    await say('おはようございます。ゆうべは よく おやすみに なれましたか？\nいってらっしゃいませ。');
+    G.gold -= cost; await say('では ごゆっくり おやすみください。'); snd.stop(); await fadeOut(); snd.jingle('levelup'); healAll(); await sleep(500); await fadeIn();
+    snd.bgm(mapMusic()); await say('おはようございます。ゆうべは よく おやすみに なれましたか？\nいってらっしゃいませ。');
   } finally { panels = []; }
 }
 async function church() {
@@ -639,6 +667,7 @@ async function battle(en, o = {}) {
   labelEnemies(en);
   BT = { en, cur: -1, shake: 0, target: null }; layoutEnemies();
   const prevScene = scene; scene = 'battle'; panels = [];
+  snd.bgm(o.boss ? 'boss' : 'battle');
   const msg = (s, ms = 700) => say(s, { auto: ms });
   for (const c of G.party) c.b = { atk: 1, def: 1, agi: 1, guard: 1, eva: 0 };
   try {
@@ -659,7 +688,7 @@ async function battle(en, o = {}) {
       BT.cur = -1;
       if (plan.run) {
         if (o.boss) { await msg('しかし にげられなかった！'); }
-        else if (Math.random() < 0.6) { await msg(`${hero().name}たちは にげだした！`); fled = true; break; }
+        else if (Math.random() < 0.6) { snd.sfx('run'); await msg(`${hero().name}たちは にげだした！`); fled = true; break; }
         else await msg('しかし まわりこまれてしまった！');
       }
       // ---- 順番 ----
@@ -679,7 +708,7 @@ async function battle(en, o = {}) {
       if (G.party.every(c => c.hp <= 0)) { await defeat(); return 'lose'; }
     }
     return fled ? 'run' : 'win';
-  } finally { for (const c of G.party) { delete c.b; c.st.sleep = 0; } BT = null; scene = prevScene === 'battle' ? 'map' : prevScene; panels = []; }
+  } finally { for (const c of G.party) { delete c.b; c.st.sleep = 0; } BT = null; scene = prevScene === 'battle' ? 'map' : prevScene; panels = []; if (scene === 'map' && M) snd.bgm(mapMusic()); }
 }
 async function battleCommand(c, i, o) {
   for (;;) {
@@ -721,20 +750,20 @@ async function pickBattleItem(c) {
 }
 function liveTarget(t) { if (t && !t.dead) return t; return BT.en.find(e => !e.dead); }
 async function hitEnemy(e, dmg, msg) {
-  e.hp -= dmg; e.flash = performance.now() + 360;
+  e.hp -= dmg; e.flash = performance.now() + 360; if (dmg > 0) snd.sfx('hit');
   await msg(dmg > 0 ? `${e.label}に ${dmg}ポイントの ダメージ！` : `ミス！ ${e.label}に ダメージを あたえられない！`);
-  if (e.hp <= 0) { e.dead = true; e.dying = performance.now(); await msg(`${e.label}を たおした！`); }
+  if (e.hp <= 0) { e.dead = true; e.dying = performance.now(); snd.sfx('defeat'); await msg(`${e.label}を たおした！`); }
 }
 async function doPlayer(c, cmd, msg) {
   const s = stats(c);
   if (cmd.type === 'guard') { c.b.guard = 0.5; await msg(`${c.name}は みを まもっている。`, 500); return; }
   if (cmd.type === 'item') { const it = TQ.ITEMS[cmd.n]; if (!G.bag[cmd.n]) { await msg('しかし どうぐが なかった！'); return; } take(cmd.n);
     await msg(`${c.name}は ${cmd.n}を つかった！`);
-    if (it.use === 'heal') { const t = cmd.t.hp > 0 ? cmd.t : c; const b = t.hp; t.hp = Math.min(stats(t).maxhp, t.hp + rnd(it.v[0], it.v[1])); await msg(`${t.name}の キズが ${t.hp - b}ポイント かいふくした！`); }
+    if (it.use === 'heal') { snd.sfx('heal'); const t = cmd.t.hp > 0 ? cmd.t : c; const b = t.hp; t.hp = Math.min(stats(t).maxhp, t.hp + rnd(it.v[0], it.v[1])); await msg(`${t.name}の キズが ${t.hp - b}ポイント かいふくした！`); }
     else { cmd.t.st = {}; await msg('どくが きえた！'); } return; }
   if (cmd.type === 'attack') {
     const e = liveTarget(cmd.t); if (!e) return;
-    await msg(`${c.name}の こうげき！`, 500);
+    snd.sfx('attack'); await msg(`${c.name}の こうげき！`, 500);
     const crit = Math.random() < 1 / 32;
     if (crit) { await msg('かいしんの いちげき！', 500); return hitEnemy(e, Math.round(s.atk * c.b.atk * (0.95 + Math.random() * 0.1)), msg); }
     return hitEnemy(e, physDmg(s.atk * c.b.atk, e.def * e.b.def), msg);
@@ -743,7 +772,7 @@ async function doPlayer(c, cmd, msg) {
     const sp = cmd.s, f = cmd.f, cost = sp.mp < 0 ? c.mp : sp.mp;
     if (c.mp < cost) { await msg(`${c.name}は ${sp.n}を となえようとした！\nしかし MPが たりない！`); return; }
     c.mp -= cost;
-    await msg(`${c.name}は ${sp.n}を ${sp.t === '呪文' ? 'となえた' : 'はなった'}！`, 600);
+    snd.sfx(sp.t === '呪文' ? 'spell' : 'attack'); await msg(`${c.name}は ${sp.n}を ${sp.t === '呪文' ? 'となえた' : 'はなった'}！`, 600);
     const tg = () => { if (f.a === 'one') { const e = liveTarget(cmd.t); return e ? [e] : []; } if (f.a === 'group') { const e = liveTarget(cmd.t); return e ? groupOf(e) : []; } return BT.en.filter(e => !e.dead); };
     if (f.t === 'dmg') { for (const e of tg()) await hitEnemy(e, rnd(f.v[0], f.v[1]), msg); return; }
     if (f.t === 'hit') { for (const e of tg()) await hitEnemy(e, physDmg(s.atk * c.b.atk * f.m, e.def * e.b.def), msg); return; }
@@ -767,7 +796,7 @@ async function doEnemy(e, msg) {
   if (t.b.eva && Math.random() < t.b.eva) { await msg(`${t.name}は ひらりと みをかわした！`); return; }
   let d = physDmg(e.atk * e.b.atk * (mv === 'big' ? 1.6 : 1), ts.def * t.b.def);
   d = Math.round(d * t.b.guard);
-  BT.shake = performance.now() + 250;
+  BT.shake = performance.now() + 250; if (d > 0) snd.sfx('damage');
   t.hp = Math.max(0, t.hp - d);
   await msg(d > 0 ? `${t.name}は ${d}ポイントの ダメージを うけた！` : `${t.name}は ダメージを うけない！`);
   if (t.hp <= 0) await msg(`${t.name}は しんでしまった！`);
@@ -776,7 +805,7 @@ async function victory(msg) {
   const got = BT.en.filter(e => !e.noexp);
   const exp = got.reduce((a, e) => a + e.exp, 0), gold = got.reduce((a, e) => a + e.gold, 0);
   const live = alive(), each = live.length ? Math.ceil(exp / live.length) : 0;
-  G.gold += gold;
+  G.gold += gold; snd.jingle('victory');
   await say([`まものたちを やっつけた！`, `それぞれ ${each}ポイントの けいけんちを かくとく！`, `${gold}ゴールドを 手に入れた！`]);
   for (const c of live) {
     c.exp += each;
@@ -787,11 +816,12 @@ async function victory(msg) {
       const lines = [`${c.name}は レベル${c.lv}に あがった！`];
       [['ちから', 'str'], ['すばやさ', 'agi'], ['たいりょく', 'vit'], ['かしこさ', 'int'], ['さいだいHP', 'maxhp'], ['さいだいMP', 'maxmp']].forEach(([n, k]) => { if (after[k] > before[k]) lines.push(`${n}が ${after[k] - before[k]}ポイント あがった！`); });
       spellsOf(c).filter(s => !oldSp.includes(s.n)).forEach(s => lines.push(`${s.n}を おぼえた！`));
-      await say(lines);
+      snd.jingle('levelup'); await say(lines);
     }
   }
 }
 async function defeat() {
+  snd.stop();
   await say([`${hero().name}たちは ぜんめつした……`]);
   await fadeOut();
   G.gold = Math.floor(G.gold / 2);
@@ -811,7 +841,7 @@ let titleBusy = false;
 function titleKey(k) { if (k === 'a' && !titleBusy) { titleBusy = true; run(async () => { try { await titleMenu(); } finally { titleBusy = false; } }); } }
 async function titleMenu() {
   for (;;) {
-    const i = await choose(['つづきから', 'はじめから', '記録を うつす（書き出し・読みこみ）'], { x: W / 2 - 300, y: 250, w: 600 });
+    const i = await choose(['つづきから', 'はじめから', '記録を うつす（書き出し・読みこみ）', 'せってい（音）'], { x: W / 2 - 300, y: 250, w: 600 });
     if (i < 0) return;
     if (i === 0) {
       const sl = await slotList();
@@ -829,6 +859,7 @@ async function titleMenu() {
       await say([`${nm}……`, `${nm}…… おきなさい。`, 'おかあさんに 話しかけて みましょう。（Aボタンで 話す）']);
       return;
     }
+    if (i === 3) { await soundSettings(); continue; }
     if (i === 2) {
       const sl = await slotList();
       const d = await dataBox(JSON.stringify({ slots: sl }));
@@ -845,7 +876,7 @@ function drawTitle(t) {
   cx.save(); cx.shadowColor = '#f08a24'; cx.shadowBlur = 24; txt('タイガークエスト', W / 2, 60, 76, '#fff', 'center'); cx.restore();
   txt('TIGER QUEST', W / 2, 160, 34, '#f0a040', 'center');
   if (!ui.length && Math.floor(t / 500) % 2) txt(isTouch ? 'Aボタンを おしてください' : 'Zキー か Enter を おしてください', W / 2, 300, 28, '#fff', 'center');
-  txt('by Urushihara', W - 20, H - 40, 20, '#99a', 'right');
+  txt('by Urushihara  ' + VERSION, W - 20, H - 40, 20, '#99a', 'right');
 }
 
 window.__TQ = { get G() { return G; }, battle: (...a) => run(() => battle(...a)), unit: n => unitFromNo(n), boss: n => bossUnit(n), warp: (...a) => run(() => warp(...a)), get scene() { return scene; }, get idle() { return scene === 'map' && !busy && !ui.length; } };
