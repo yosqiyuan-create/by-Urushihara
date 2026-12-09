@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>タイガークエスト</title>
+<meta name="claude:search" content="タイガークエストは、正面から見る戦闘と酒場での仲間づくりがある、昔ながらのコマンド選択式RPGです。村を歩いて人と話し、フィールドで魔物と戦い、教会で冒険を記録します。漫画風の手描きキャラクターと、黒い窓に白い文字の古典的な画面で遊べます。キーボード、画面のボタン、ゲームコントローラーで操作できます。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 90年代の家庭用RPG。黒い窓、白い文字、まっすぐな言葉
+   IDEA: 携帯ゲーム機の本体。画面をはめこんだ筐体
+   PICTURE: ゲーム画面そのもの
+   COLOUR and TYPE: 夜の藍 #0b0f24、窓の黒、白、虎の橙 #f08a24。DotGothic16
+   LAYOUT: 画面を最大に。タッチ端末では下にボタン */
+:root{color-scheme:dark;--bg:#0b0f24;--ink:#fff;--acc:#f08a24}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:'DotGothic16','Hiragino Sans',sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#scr{background:#000;border-radius:10px;box-shadow:0 0 0 3px #1c2347,0 18px 50px #0008;image-rendering:auto;display:block}
+#pad{display:none;width:100%;max-width:640px;justify-content:space-between;align-items:center;padding:14px 22px 10px}
+body.touch #pad{display:flex}
+.dp{position:relative;width:168px;height:168px}
+.dp button,.ab button{position:absolute;border:0;color:#fff;font:inherit;font-size:20px;background:#22294f;box-shadow:inset 0 -4px 0 #0006,0 2px 0 #000a}
+.dp button{width:56px;height:56px;border-radius:12px}
+.dp .u{left:56px;top:0}.dp .d{left:56px;top:112px}.dp .l{left:0;top:56px}.dp .r{left:112px;top:56px}
+.ab{position:relative;width:180px;height:168px}
+.ab button{width:70px;height:70px;border-radius:50%;font-size:24px}
+.ab .a{right:0;top:44px;background:var(--acc)}.ab .b{right:84px;top:92px}.ab .y{right:84px;top:4px;width:58px;height:58px;font-size:18px}
+button:active{filter:brightness(1.4)}
+#ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000a;z-index:5}
+#ov .box{background:#000;border:3px solid #fff;border-radius:10px;padding:20px;width:min(92vw,520px)}
+#ov p{margin:0 0 12px;font-size:18px;line-height:1.5}
+#ov input,#ov textarea{width:100%;font:inherit;font-size:20px;padding:10px;background:#111;color:#fff;border:2px solid #888;border-radius:6px}
+#ov textarea{height:180px;font-size:13px}
+#ov .row{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+#ov .row button{flex:1;min-height:48px;font:inherit;font-size:18px;background:#22294f;color:#fff;border:2px solid #fff;border-radius:8px}
+#ov .sug{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#ov .sug button{font:inherit;font-size:16px;padding:6px 10px;background:#1a1a1a;color:#fff;border:1px solid #777;border-radius:6px}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:22px;color:#ccc}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<link rel="apple-touch-icon" href="gitup-icon.png">
+<meta name="apple-mobile-web-app-title" content="タイガークエスト">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+</head>
+<body>
+<div id="load">よみこみちゅう… <span id="lp">0</span>%</div>
+<div id="wrap">
+  <canvas id="scr" width="960" height="640"></canvas>
+  <div id="pad">
+    <div class="dp"><button class="u" data-k="up">▲</button><button class="l" data-k="left">◀</button><button class="r" data-k="right">▶</button><button class="d" data-k="down">▼</button></div>
+    <div class="ab"><button class="y" data-k="y">Y</button><button class="b" data-k="b">B</button><button class="a" data-k="a">A</button></div>
+  </div>
+</div>
+<div id="ov"><div class="box" id="ovbox"></div></div>
+<script src="js/gen_monsters.js"></script>
+<script src="js/gen_spells.js"></script>
+<script src="js/data.js"></script>
+<script src="js/scenario_ch1.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
